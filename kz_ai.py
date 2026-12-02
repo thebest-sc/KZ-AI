@@ -1,6 +1,5 @@
-
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, filedialog
 import urllib.request
 import urllib.parse
 import json
@@ -9,10 +8,12 @@ import os
 import sys
 import uuid
 import time
+import zipfile
+import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 
 # ==================================================
-# KZ AI v10 - WINDOWS EDITION
+# KZ AI v11 - LIGHTWEIGHT FILE READER
 # ==================================================
 
 MODEL = "qwen2.5:7b"
@@ -54,6 +55,8 @@ chats = {}
 current_chat = None
 online = False
 busy = False
+selected_file = None
+selected_file_text = ""
 
 # ---------------- SOHBET SİSTEMİ ----------------
 
@@ -214,14 +217,17 @@ def show_chat():
 
         tk.Label(
             welcome,
-            text="KZ AI ile sohbete başlayabilirsin.",
+            text="Sohbet et veya bir dosya ekleyip içeriğini sor.",
             font=("Segoe UI", 12),
             bg=BG,
             fg=MUTED
         ).pack(pady=10)
 
     for msg in messages:
-        create_message(msg["role"], msg["content"])
+        create_message(
+            msg["role"],
+            msg.get("display", msg["content"])
+        )
 
     root.after(100, scroll_bottom)
 
@@ -315,7 +321,7 @@ def check_internet():
         try:
             request = urllib.request.Request(
                 address,
-                headers={"User-Agent": "KZ-AI/10.0"}
+                headers={"User-Agent": "KZ-AI/11.0"}
             )
 
             with urllib.request.urlopen(
@@ -437,12 +443,153 @@ def web_search(query):
             )
 
     return "\n\n".join(results)
+# ---------------- DOSYA OKUMA ----------------
+
+MAX_FILE_BYTES = 8 * 1024 * 1024
+MAX_TEXT_CHARS = 60000
+
+
+def read_selected_file(path):
+    """Metin, PDF ve DOCX dosyalarından okunabilir içerik çıkarır."""
+    extension = os.path.splitext(path)[1].lower()
+    size = os.path.getsize(path)
+
+    if size > MAX_FILE_BYTES:
+        raise ValueError("Dosya 8 MB sınırını aşıyor.")
+
+    if extension == ".pdf":
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            raise RuntimeError(
+                "PDF okumak için terminalde şu komutu çalıştır:\n"
+                "python -m pip install pypdf"
+            )
+
+        reader = PdfReader(path)
+        pages = []
+
+        for page in reader.pages:
+            pages.append(page.extract_text() or "")
+
+        content = "\n\n".join(pages)
+
+    elif extension == ".docx":
+        with zipfile.ZipFile(path, "r") as archive:
+            xml_data = archive.read("word/document.xml")
+
+        root_xml = ET.fromstring(xml_data)
+        ns = {
+            "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        }
+
+        paragraphs = []
+
+        for paragraph in root_xml.findall(".//w:p", ns):
+            parts = [
+                node.text or ""
+                for node in paragraph.findall(".//w:t", ns)
+            ]
+            paragraphs.append("".join(parts))
+
+        content = "\n".join(paragraphs)
+
+    elif extension in {
+        ".txt", ".md", ".py", ".cpp", ".c", ".h", ".hpp",
+        ".json", ".csv", ".html", ".htm", ".css", ".js",
+        ".xml", ".yaml", ".yml", ".ini", ".log", ".sql",
+        ".bat", ".ps1"
+    }:
+        with open(
+            path,
+            "r",
+            encoding="utf-8-sig",
+            errors="replace"
+        ) as file:
+            content = file.read()
+
+    else:
+        raise ValueError(
+            "Bu dosya türü desteklenmiyor.\n"
+            "TXT, PDF, DOCX, Python, C++, JSON, CSV ve "
+            "benzeri metin dosyaları seç."
+        )
+
+    content = content.strip()
+
+    if not content:
+        raise ValueError("Dosyadan okunabilir metin çıkarılamadı.")
+
+    if len(content) > MAX_TEXT_CHARS:
+        content = (
+            content[:MAX_TEXT_CHARS]
+            + "\n\n[Dosya metni 60.000 karakterde sınırlandı.]"
+        )
+
+    return content
+
+
+def attach_file():
+    global selected_file, selected_file_text
+
+    path = filedialog.askopenfilename(
+        title="KZ AI'ya dosya ekle",
+        filetypes=[
+            (
+                "Desteklenen dosyalar",
+                "*.txt *.pdf *.docx *.md *.py *.cpp *.c *.h *.hpp "
+                "*.json *.csv *.html *.css *.js *.xml *.yaml *.yml "
+                "*.ini *.log *.sql *.bat *.ps1"
+            ),
+            ("Tüm dosyalar", "*.*")
+        ]
+    )
+
+    if not path:
+        return
+
+    try:
+        content = read_selected_file(path)
+
+        selected_file = path
+        selected_file_text = content
+
+        attachment_label.config(
+            text="📎 " + os.path.basename(path),
+            fg="#75baff"
+        )
+
+    except Exception as error:
+        selected_file = None
+        selected_file_text = ""
+
+        attachment_label.config(
+            text="Dosya eklenmedi",
+            fg=MUTED
+        )
+
+        messagebox.showerror(
+            "Dosya okunamadı",
+            str(error)
+        )
+
+
+def remove_attachment():
+    global selected_file, selected_file_text
+
+    selected_file = None
+    selected_file_text = ""
+
+    attachment_label.config(
+        text="Dosya eklenmedi",
+        fg=MUTED
+    )
 
 
 # ---------------- MESAJ GÖNDERME ----------------
 
 def send_message(event=None):
-    global busy
+    global busy, selected_file, selected_file_text
 
     if busy or current_chat is None:
         return "break"
@@ -469,15 +616,34 @@ def send_message(event=None):
         chat["title"] = text[:25]
         refresh_chat_list()
 
+    display_text = text
+    model_text = text
+
+    if selected_file and selected_file_text:
+        filename = os.path.basename(selected_file)
+
+        display_text += f"\n\n📎 Dosya: {filename}"
+
+        model_text += (
+            f"\n\n[Eklenen dosya: {filename}]\n"
+            "Aşağıdaki dosya içeriğini, kullanıcının isteği "
+            "doğrultusunda incele.\n\n"
+            + selected_file_text
+        )
+
+        remove_attachment()
+
     chat["messages"].append({
         "role": "user",
-        "content": text
+        "content": model_text,
+        "display": display_text
     })
 
     save_chat(current_chat)
     show_chat()
 
     busy = True
+
     send_button.config(
         state="disabled",
         text="Bekle..."
@@ -534,7 +700,10 @@ def generate_response(chat_id, user_text, use_search):
         ]
 
         for msg in chats[chat_id]["messages"]:
-            messages.append(msg)
+            messages.append({
+                "role": msg["role"],
+                "content": msg["content"]
+            })
 
         payload = {
             "model": MODEL,
@@ -609,7 +778,6 @@ def stream_response(part, chat_id):
     if current_chat != chat_id:
         return
 
-    # İlk yanıt parçasında boş sohbet alanını temizle
     if not getattr(stream_response, "started", False):
         stream_response.started = True
         show_chat()
@@ -639,9 +807,7 @@ def finish_response():
     )
 
     update_status()
-
-
-# ---------------- ARAYÜZ ----------------
+    # ---------------- ARAYÜZ ----------------
 
 root = tk.Tk()
 
@@ -863,16 +1029,19 @@ window_id = canvas.create_window(
     anchor="nw"
 )
 
+
 def update_scroll_region(event=None):
     canvas.configure(
         scrollregion=canvas.bbox("all")
     )
+
 
 def resize_messages(event):
     canvas.itemconfigure(
         window_id,
         width=event.width
     )
+
 
 messages_frame.bind(
     "<Configure>",
@@ -921,6 +1090,69 @@ input_panel = tk.Frame(
 
 input_panel.pack(fill="x")
 
+# Dosya ekleme satırı
+attachment_row = tk.Frame(
+    bottom,
+    bg=BG
+)
+
+attachment_row.pack(
+    fill="x",
+    pady=(6, 0)
+)
+
+attach_button = tk.Button(
+    attachment_row,
+    text="📎 Dosya ekle",
+    command=attach_file,
+    bg=PANEL,
+    fg=TEXT,
+    activebackground="#343b48",
+    activeforeground=TEXT,
+    relief="flat",
+    bd=0,
+    font=("Segoe UI", 9),
+    cursor="hand2",
+    padx=10,
+    pady=6
+)
+
+attach_button.pack(side="left")
+
+remove_file_button = tk.Button(
+    attachment_row,
+    text="Kaldır",
+    command=remove_attachment,
+    bg=BG,
+    fg=MUTED,
+    activebackground=BG,
+    activeforeground=TEXT,
+    relief="flat",
+    bd=0,
+    font=("Segoe UI", 9),
+    cursor="hand2"
+)
+
+remove_file_button.pack(
+    side="left",
+    padx=5
+)
+
+attachment_label = tk.Label(
+    attachment_row,
+    text="Dosya eklenmedi",
+    bg=BG,
+    fg=MUTED,
+    font=("Segoe UI", 9),
+    anchor="w"
+)
+
+attachment_label.pack(
+    side="left",
+    padx=8
+)
+
+# Web araması
 search_var = tk.BooleanVar(value=False)
 
 search_check = tk.Checkbutton(
@@ -940,6 +1172,7 @@ search_check.pack(
     pady=(5, 8)
 )
 
+# Mesaj kutusu
 input_box = tk.Text(
     input_panel,
     height=3,
@@ -960,6 +1193,7 @@ input_box.pack(
     pady=5
 )
 
+# Gönder düğmesi
 send_button = tk.Button(
     input_panel,
     text="➤",
