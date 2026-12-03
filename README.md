@@ -13,7 +13,6 @@ KZ AI supports offline conversations with a local AI model. It also includes opt
 - Copy messages
 - File reading support
 - Simple dark-themed interface
-- Mouse wheel and arrow-key scrolling
 
 ## Requirements
 
