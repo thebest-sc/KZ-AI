@@ -232,49 +232,39 @@ def show_chat():
     root.after(100, scroll_bottom)
 
 
+def copy_text_to_clipboard(text):
+    """Metni Windows panosuna kopyalar."""
+    try:
+        root.clipboard_clear()
+        root.clipboard_append(text)
+        root.update()
+        status_label.config(text="● KOPYALANDI", fg=GREEN)
+        root.after(1800, update_status)
+    except tk.TclError:
+        messagebox.showerror(
+            "Kopyalama",
+            "Metin panoya kopyalanamadı."
+        )
+
+
 def create_message(role, content):
     is_user = role == "user"
 
-    outer = tk.Frame(
-        messages_frame,
-        bg=BG
+    outer = tk.Frame(messages_frame, bg=BG)
+    outer.pack(fill="x", padx=25, pady=9)
+
+    bubble = tk.Frame(
+        outer,
+        bg="#174d80" if is_user else PANEL,
+        padx=15,
+        pady=10
+    )
+    bubble.pack(
+        side="right" if is_user else "left",
+        anchor="e" if is_user else "w"
     )
 
-    outer.pack(
-        fill="x",
-        padx=25,
-        pady=9
-    )
-
-    if is_user:
-        bubble = tk.Frame(
-            outer,
-            bg="#174d80",
-            padx=15,
-            pady=12
-        )
-
-        bubble.pack(
-            side="right",
-            anchor="e"
-        )
-
-        name = "Sen"
-
-    else:
-        bubble = tk.Frame(
-            outer,
-            bg=PANEL,
-            padx=15,
-            pady=12
-        )
-
-        bubble.pack(
-            side="left",
-            anchor="w"
-        )
-
-        name = "KZ AI"
+    name = "Sen" if is_user else "KZ AI"
 
     tk.Label(
         bubble,
@@ -284,31 +274,102 @@ def create_message(role, content):
         fg="#75baff" if is_user else "#62b5ff"
     ).pack(anchor="w")
 
-    text = tk.Label(
+    # Seçilebilir mesaj metni
+    body = tk.Text(
         bubble,
-        text=content,
-        font=("Segoe UI", 11),
+        height=1,
+        wrap="word",
         bg=bubble["bg"],
         fg=TEXT,
-        justify="left",
-        anchor="w",
-        wraplength=600
+        font=("Segoe UI", 11),
+        relief="flat",
+        bd=0,
+        highlightthickness=0,
+        padx=0,
+        pady=5,
+        cursor="xterm",
+        exportselection=False
     )
 
-    text.pack(
-        anchor="w",
-        pady=(5, 0)
+    body.insert("1.0", content)
+    body.configure(state="disabled")
+    body.pack(fill="x", anchor="w")
+
+    def resize_text(event=None):
+        body.configure(state="normal")
+        body.update_idletasks()
+        line_count = int(
+            body.count("1.0", "end-1c", "displaylines")[0]
+        )
+        body.configure(
+            height=max(1, line_count),
+            state="disabled"
+        )
+
+    body.bind("<Configure>", resize_text)
+
+    def copy_selection(event=None):
+        try:
+            selected = body.get("sel.first", "sel.last")
+        except tk.TclError:
+            return "break"
+
+        copy_text_to_clipboard(selected)
+        return "break"
+
+    body.bind("<Control-c>", copy_selection)
+    body.bind("<Control-C>", copy_selection)
+
+    # Sağ tık menüsü
+    menu = tk.Menu(body, tearoff=0)
+
+    menu.add_command(
+        label="Kopyala",
+        command=lambda: copy_text_to_clipboard(
+            body.get("sel.first", "sel.last")
+            if body.tag_ranges("sel")
+            else body.get("1.0", "end-1c")
+        )
     )
 
-    return text
+    menu.add_command(
+        label="Tümünü seç",
+        command=lambda: (
+            body.configure(state="normal"),
+            body.tag_add("sel", "1.0", "end-1c"),
+            body.configure(state="disabled")
+        )
+    )
+
+    body.bind(
+        "<Button-3>",
+        lambda event: menu.tk_popup(event.x_root, event.y_root)
+    )
+
+    copy_button = tk.Button(
+        bubble,
+        text="⧉ Kopyala",
+        command=lambda widget=body:
+            copy_text_to_clipboard(widget.get("1.0", "end-1c")),
+        bg=bubble["bg"],
+        fg=MUTED,
+        activebackground=bubble["bg"],
+        activeforeground=TEXT,
+        relief="flat",
+        bd=0,
+        font=("Segoe UI", 9),
+        cursor="hand2"
+    )
+
+    copy_button.pack(anchor="e", pady=(3, 0))
+
+    return body
 
 
 def scroll_bottom():
     canvas.update_idletasks()
     canvas.yview_moveto(1.0)
-
-
-# ---------------- İNTERNET KONTROLÜ ----------------
+    # ---------------- İNTERNET KONTROLÜ ----------------
 
 def check_internet():
     addresses = [
@@ -443,6 +504,8 @@ def web_search(query):
             )
 
     return "\n\n".join(results)
+
+
 # ---------------- DOSYA OKUMA ----------------
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
@@ -490,6 +553,7 @@ def read_selected_file(path):
                 node.text or ""
                 for node in paragraph.findall(".//w:t", ns)
             ]
+
             paragraphs.append("".join(parts))
 
         content = "\n".join(paragraphs)
@@ -584,9 +648,7 @@ def remove_attachment():
         text="Dosya eklenmedi",
         fg=MUTED
     )
-
-
-# ---------------- MESAJ GÖNDERME ----------------
+    # ---------------- MESAJ GÖNDERME ----------------
 
 def send_message(event=None):
     global busy, selected_file, selected_file_text
@@ -788,11 +850,9 @@ def stream_response(part, chat_id):
             ""
         )
 
-    old = stream_response.label.cget("text")
-
-    stream_response.label.config(
-        text=old + part
-    )
+    stream_response.label.configure(state="normal")
+    stream_response.label.insert("end", part)
+    stream_response.label.configure(state="disabled")
 
     root.after(30, scroll_bottom)
 
@@ -1067,7 +1127,6 @@ scrollbar.pack(
     side="right",
     fill="y"
 )
-
 # ---------------- MESAJ YAZMA ALANI ----------------
 
 bottom = tk.Frame(
