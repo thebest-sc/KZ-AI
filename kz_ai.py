@@ -278,7 +278,7 @@ def create_message(role, content):
     # Seçilebilir mesaj metni
     body = tk.Text(
         bubble,
-        width=1,
+        width=80,
         height=1,
         wrap=tk.WORD,
         bg=bubble["bg"],
