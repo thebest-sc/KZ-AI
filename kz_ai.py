@@ -55,13 +55,8 @@ chats = {}
 current_chat = None
 online = False
 busy = False
-
 selected_file = None
 selected_file_text = ""
-
-streaming_message = None
-streaming_chat_id = None
-
 
 # ---------------- SOHBET SİSTEMİ ----------------
 
@@ -73,20 +68,13 @@ def save_chat(chat_id):
     if chat_id not in chats:
         return
 
-    try:
-        with open(
-            chat_file(chat_id),
-            "w",
-            encoding="utf-8"
-        ) as file:
-            json.dump(
-                chats[chat_id],
-                file,
-                ensure_ascii=False,
-                indent=4
-            )
-    except Exception as error:
-        print("Sohbet kaydedilemedi:", error)
+    with open(chat_file(chat_id), "w", encoding="utf-8") as f:
+        json.dump(
+            chats[chat_id],
+            f,
+            ensure_ascii=False,
+            indent=4
+        )
 
 
 def load_chats():
@@ -97,15 +85,8 @@ def load_chats():
         try:
             path = os.path.join(CHAT_DIR, filename)
 
-            with open(
-                path,
-                "r",
-                encoding="utf-8"
-            ) as file:
-                data = json.load(file)
-
-            if "messages" not in data:
-                data["messages"] = []
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
 
             chats[filename[:-5]] = data
 
@@ -119,6 +100,7 @@ def refresh_chat_list():
 
     for chat_id, data in reversed(list(chats.items())):
         title = data.get("title", "Yeni sohbet")
+
         selected = chat_id == current_chat
 
         button = tk.Button(
@@ -138,18 +120,11 @@ def refresh_chat_list():
             command=lambda cid=chat_id: select_chat(cid)
         )
 
-        button.pack(
-            fill="x",
-            padx=8,
-            pady=2
-        )
+        button.pack(fill="x", padx=8, pady=2)
 
 
 def new_chat():
     global current_chat
-
-    if busy:
-        return
 
     chat_id = str(uuid.uuid4())
 
@@ -180,15 +155,13 @@ def select_chat(chat_id):
 def delete_chat():
     global current_chat
 
-    if current_chat is None or busy:
+    if current_chat is None:
         return
 
-    answer = messagebox.askyesno(
+    if not messagebox.askyesno(
         "KZ AI",
         "Bu sohbeti silmek istiyor musun?"
-    )
-
-    if not answer:
+    ):
         return
 
     path = chat_file(current_chat)
@@ -201,13 +174,13 @@ def delete_chat():
 
     if chats:
         current_chat = list(chats.keys())[-1]
-        refresh_chat_list()
         show_chat()
+        refresh_chat_list()
     else:
         new_chat()
 
 
-# ---------------- MESAJ GÖRÜNÜMÜ ----------------
+# ---------------- SOHBET GÖRÜNÜMÜ ----------------
 
 def clear_messages():
     for widget in messages_frame.winfo_children():
@@ -215,12 +188,7 @@ def clear_messages():
 
 
 def show_chat():
-    global streaming_message, streaming_chat_id
-
     clear_messages()
-
-    streaming_message = None
-    streaming_chat_id = None
 
     if current_chat not in chats:
         return
@@ -265,18 +233,13 @@ def show_chat():
 
 
 def copy_text_to_clipboard(text):
+    """Metni Windows panosuna kopyalar."""
     try:
         root.clipboard_clear()
         root.clipboard_append(text)
         root.update()
-
-        status_label.config(
-            text="● KOPYALANDI",
-            fg=GREEN
-        )
-
+        status_label.config(text="● KOPYALANDI", fg=GREEN)
         root.after(1800, update_status)
-
     except tk.TclError:
         messagebox.showerror(
             "Kopyalama",
@@ -284,51 +247,11 @@ def copy_text_to_clipboard(text):
         )
 
 
-def update_message_height(body):
-    """
-    Mesajın gerçek satır sayısını hesaplar.
-    Uzun mesajların tek satırda kalmasını engeller.
-    """
-
-    try:
-        body.configure(state="normal")
-        body.update_idletasks()
-
-        result = body.count(
-            "1.0",
-            "end-1c",
-            "-displaylines"
-        )
-
-        if result:
-            lines = max(1, int(result[0]))
-        else:
-            lines = 1
-
-        body.configure(
-            height=lines,
-            state="disabled"
-        )
-
-    except tk.TclError:
-        pass
-
-
 def create_message(role, content):
-    global streaming_message, streaming_chat_id
-
     is_user = role == "user"
 
-    outer = tk.Frame(
-        messages_frame,
-        bg=BG
-    )
-
-    outer.pack(
-        fill="x",
-        padx=25,
-        pady=9
-    )
+    outer = tk.Frame(messages_frame, bg=BG)
+    outer.pack(fill="x", padx=25, pady=9)
 
     bubble = tk.Frame(
         outer,
@@ -336,7 +259,6 @@ def create_message(role, content):
         padx=15,
         pady=10
     )
-
     bubble.pack(
         side="right" if is_user else "left",
         anchor="e" if is_user else "w"
@@ -352,11 +274,10 @@ def create_message(role, content):
         fg="#75baff" if is_user else "#62b5ff"
     ).pack(anchor="w")
 
-    # Mesaj metni
+    # Seçilebilir mesaj metni
     body = tk.Text(
         bubble,
         height=1,
-        width=65,
         wrap="word",
         bg=bubble["bg"],
         fg=TEXT,
@@ -371,25 +292,31 @@ def create_message(role, content):
     )
 
     body.insert("1.0", content)
+    body.configure(state="disabled")
+    body.pack(fill="x", anchor="w")
 
-    body.pack(
-        fill="x",
-        anchor="w"
-    )
+    def resize_text(event=None):
+        body.configure(state="normal")
+        body.update_idletasks()
 
-    # Mesaj yüksekliğini doğru hesapla
-    root.after(
-        20,
-        lambda widget=body: update_message_height(widget)
-    )
+        counts = body.count(
+            "1.0",
+            "end-1c",
+            "-displaylines"
+        )
 
-    # Ctrl+C ile seçili metni kopyala
+        line_count = int(counts[0]) if counts else 1
+
+        body.configure(
+            height=max(1, line_count),
+            state="disabled"
+        )
+
+    body.bind("<Configure>", resize_text)
+
     def copy_selection(event=None):
         try:
-            selected = body.get(
-                "sel.first",
-                "sel.last"
-            )
+            selected = body.get("sel.first", "sel.last")
         except tk.TclError:
             return "break"
 
@@ -400,10 +327,7 @@ def create_message(role, content):
     body.bind("<Control-C>", copy_selection)
 
     # Sağ tık menüsü
-    menu = tk.Menu(
-        body,
-        tearoff=0
-    )
+    menu = tk.Menu(body, tearoff=0)
 
     menu.add_command(
         label="Kopyala",
@@ -425,20 +349,14 @@ def create_message(role, content):
 
     body.bind(
         "<Button-3>",
-        lambda event: menu.tk_popup(
-            event.x_root,
-            event.y_root
-        )
+        lambda event: menu.tk_popup(event.x_root, event.y_root)
     )
 
-    # Kopyala düğmesi
     copy_button = tk.Button(
         bubble,
         text="⧉ Kopyala",
         command=lambda widget=body:
-            copy_text_to_clipboard(
-                widget.get("1.0", "end-1c")
-            ),
+            copy_text_to_clipboard(widget.get("1.0", "end-1c")),
         bg=bubble["bg"],
         fg=MUTED,
         activebackground=bubble["bg"],
@@ -449,10 +367,7 @@ def create_message(role, content):
         cursor="hand2"
     )
 
-    copy_button.pack(
-        anchor="e",
-        pady=(3, 0)
-    )
+    copy_button.pack(anchor="e", pady=(3, 0))
 
     return body
 
@@ -494,7 +409,8 @@ def connection_worker():
     global online
 
     while True:
-        online = check_internet()
+        result = check_internet()
+        online = result
 
         try:
             root.after(0, update_status)
@@ -528,7 +444,6 @@ def update_status():
 class SearchParser(HTMLParser):
     def __init__(self):
         super().__init__()
-
         self.results = []
         self.current = None
         self.capture = None
@@ -540,8 +455,7 @@ class SearchParser(HTMLParser):
         if "result__a" in classes:
             self.current = {
                 "title": "",
-                "url": attrs.get("href", ""),
-                "snippet": ""
+                "url": attrs.get("href", "")
             }
 
             self.capture = "title"
@@ -607,6 +521,7 @@ MAX_TEXT_CHARS = 60000
 
 
 def read_selected_file(path):
+    """Metin, PDF ve DOCX dosyalarından okunabilir içerik çıkarır."""
     extension = os.path.splitext(path)[1].lower()
     size = os.path.getsize(path)
 
@@ -635,10 +550,8 @@ def read_selected_file(path):
             xml_data = archive.read("word/document.xml")
 
         root_xml = ET.fromstring(xml_data)
-
         ns = {
-            "w": "http://schemas.openxmlformats.org/"
-                 "wordprocessingml/2006/main"
+            "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         }
 
         paragraphs = []
@@ -677,9 +590,7 @@ def read_selected_file(path):
     content = content.strip()
 
     if not content:
-        raise ValueError(
-            "Dosyadan okunabilir metin çıkarılamadı."
-        )
+        raise ValueError("Dosyadan okunabilir metin çıkarılamadı.")
 
     if len(content) > MAX_TEXT_CHARS:
         content = (
@@ -755,10 +666,7 @@ def send_message(event=None):
     if busy or current_chat is None:
         return "break"
 
-    text = input_box.get(
-        "1.0",
-        tk.END
-    ).strip()
+    text = input_box.get("1.0", tk.END).strip()
 
     if not text:
         return "break"
@@ -770,13 +678,9 @@ def send_message(event=None):
             "KZ AI",
             "Web araması için internet bağlantısı gerekli."
         )
-
         return "break"
 
-    input_box.delete(
-        "1.0",
-        tk.END
-    )
+    input_box.delete("1.0", tk.END)
 
     chat = chats[current_chat]
 
@@ -826,8 +730,6 @@ def send_message(event=None):
     return "break"
 
 
-# ---------------- YAPAY ZEKA CEVABI ----------------
-
 def generate_response(chat_id, user_text, use_search):
     global busy
 
@@ -856,10 +758,10 @@ def generate_response(chat_id, user_text, use_search):
                         "\n\nAramada sonuç bulunamadı."
                     )
 
-            except Exception as error:
+            except Exception as e:
                 extra_context = (
                     "\n\nWeb araması başarısız oldu: "
-                    + str(error)
+                    + str(e)
                 )
 
         messages = [
@@ -922,8 +824,8 @@ def generate_response(chat_id, user_text, use_search):
 
         save_chat(chat_id)
 
-    except Exception as error:
-        error_text = "\n\nHata: " + str(error)
+    except Exception as e:
+        error_text = "\n\nHata: " + str(e)
 
         chats[chat_id]["messages"].append({
             "role": "assistant",
@@ -941,55 +843,33 @@ def generate_response(chat_id, user_text, use_search):
     finally:
         busy = False
 
-        root.after(
-            0,
-            finish_response
-        )
+        root.after(0, finish_response)
 
 
 def stream_response(part, chat_id):
-    global streaming_message, streaming_chat_id
-
     if current_chat != chat_id:
         return
 
-    if streaming_message is None:
-        streaming_chat_id = chat_id
+    if not getattr(stream_response, "started", False):
+        stream_response.started = True
+        show_chat()
 
-        streaming_message = create_message(
+    if not getattr(stream_response, "label", None):
+        stream_response.label = create_message(
             "assistant",
             ""
         )
 
-    try:
-        streaming_message.configure(
-            state="normal"
-        )
+    stream_response.label.configure(state="normal")
+    stream_response.label.insert("end", part)
+    stream_response.label.configure(state="disabled")
 
-        streaming_message.insert(
-            "end",
-            part
-        )
-
-        update_message_height(
-            streaming_message
-        )
-
-        streaming_message.configure(
-            state="disabled"
-        )
-
-        scroll_bottom()
-
-    except tk.TclError:
-        pass
+    root.after(30, scroll_bottom)
 
 
 def finish_response():
-    global streaming_message, streaming_chat_id
-
-    streaming_message = None
-    streaming_chat_id = None
+    stream_response.started = False
+    stream_response.label = None
 
     send_button.config(
         state="normal",
@@ -1014,7 +894,6 @@ try:
     )
 except Exception:
     pass
-
 
 # ---------------- SOL MENÜ ----------------
 
@@ -1041,9 +920,7 @@ sidebar.pack(
 
 sidebar.pack_propagate(False)
 
-
 # Logo
-
 logo_frame = tk.Frame(
     sidebar,
     bg=SIDEBAR
@@ -1071,14 +948,9 @@ tk.Label(
     bg=SIDEBAR,
     fg=TEXT,
     font=("Segoe UI", 19, "bold")
-).pack(
-    side="left",
-    padx=10
-)
-
+).pack(side="left", padx=10)
 
 # Yeni sohbet
-
 new_button = tk.Button(
     sidebar,
     text="＋   Yeni sohbet",
@@ -1100,9 +972,7 @@ new_button.pack(
     pady=(5, 15)
 )
 
-
-# Sohbet geçmişi
-
+# Geçmiş başlığı
 tk.Label(
     sidebar,
     text="SOHBET GEÇMİŞİ",
@@ -1125,9 +995,7 @@ chat_list_frame.pack(
     expand=True
 )
 
-
-# Sohbet silme
-
+# Alt menü
 delete_button = tk.Button(
     sidebar,
     text="⌫   Sohbeti sil",
@@ -1149,7 +1017,6 @@ delete_button.pack(
     pady=10
 )
 
-
 # ---------------- SAĞ ALAN ----------------
 
 right = tk.Frame(
@@ -1163,9 +1030,7 @@ right.pack(
     expand=True
 )
 
-
 # Üst başlık
-
 top_bar = tk.Frame(
     right,
     bg=PANEL,
@@ -1198,7 +1063,6 @@ status_label.pack(
     side="right",
     padx=20
 )
-
 
 # ---------------- MESAJ KANVASI ----------------
 
@@ -1299,9 +1163,7 @@ input_panel = tk.Frame(
 
 input_panel.pack(fill="x")
 
-
 # Dosya ekleme satırı
-
 attachment_row = tk.Frame(
     bottom,
     bg=BG
@@ -1363,9 +1225,7 @@ attachment_label.pack(
     padx=8
 )
 
-
 # Web araması
-
 search_var = tk.BooleanVar(value=False)
 
 search_check = tk.Checkbutton(
@@ -1385,9 +1245,7 @@ search_check.pack(
     pady=(5, 8)
 )
 
-
 # Mesaj kutusu
-
 input_box = tk.Text(
     input_panel,
     height=3,
@@ -1408,9 +1266,7 @@ input_box.pack(
     pady=5
 )
 
-
 # Gönder düğmesi
-
 send_button = tk.Button(
     input_panel,
     text="➤",
