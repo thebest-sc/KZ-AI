@@ -100,7 +100,6 @@ def refresh_chat_list():
 
     for chat_id, data in reversed(list(chats.items())):
         title = data.get("title", "Yeni sohbet")
-
         selected = chat_id == current_chat
 
         button = tk.Button(
@@ -233,13 +232,18 @@ def show_chat():
 
 
 def copy_text_to_clipboard(text):
-    """Metni Windows panosuna kopyalar."""
     try:
         root.clipboard_clear()
         root.clipboard_append(text)
         root.update()
-        status_label.config(text="● KOPYALANDI", fg=GREEN)
+
+        status_label.config(
+            text="● KOPYALANDI",
+            fg=GREEN
+        )
+
         root.after(1800, update_status)
+
     except tk.TclError:
         messagebox.showerror(
             "Kopyalama",
@@ -259,8 +263,11 @@ def create_message(role, content):
         padx=15,
         pady=10
     )
+
+    # Balonun genişliği mesaj alanıyla sınırlandırılır
     bubble.pack(
-        side="right" if is_user else "left",
+        fill="x",
+        expand=True,
         anchor="e" if is_user else "w"
     )
 
@@ -274,9 +281,9 @@ def create_message(role, content):
         fg="#75baff" if is_user else "#62b5ff"
     ).pack(anchor="w")
 
-    # Seçilebilir mesaj metni
     body = tk.Text(
         bubble,
+        width=1,
         height=1,
         wrap="word",
         bg=bubble["bg"],
@@ -292,10 +299,17 @@ def create_message(role, content):
     )
 
     body.insert("1.0", content)
-    body.configure(state="disabled")
-    body.pack(fill="x", anchor="w")
+
+    body.pack(
+        fill="x",
+        expand=True,
+        anchor="w"
+    )
 
     def resize_text(event=None):
+        if not body.winfo_exists():
+            return
+
         body.configure(state="normal")
         body.update_idletasks()
 
@@ -312,7 +326,12 @@ def create_message(role, content):
             state="disabled"
         )
 
-    body.bind("<Configure>", resize_text)
+    body.bind(
+        "<Configure>",
+        lambda event: root.after_idle(resize_text)
+    )
+
+    root.after_idle(resize_text)
 
     def copy_selection(event=None):
         try:
@@ -326,7 +345,6 @@ def create_message(role, content):
     body.bind("<Control-c>", copy_selection)
     body.bind("<Control-C>", copy_selection)
 
-    # Sağ tık menüsü
     menu = tk.Menu(body, tearoff=0)
 
     menu.add_command(
@@ -338,25 +356,27 @@ def create_message(role, content):
         )
     )
 
+    def select_all():
+        body.configure(state="normal")
+        body.tag_add("sel", "1.0", "end-1c")
+        body.configure(state="disabled")
+
     menu.add_command(
         label="Tümünü seç",
-        command=lambda: (
-            body.configure(state="normal"),
-            body.tag_add("sel", "1.0", "end-1c"),
-            body.configure(state="disabled")
-        )
+        command=select_all
     )
 
-    body.bind(
-        "<Button-3>",
-        lambda event: menu.tk_popup(event.x_root, event.y_root)
-    )
+    def show_menu(event):
+        menu.tk_popup(event.x_root, event.y_root)
+
+    body.bind("<Button-3>", show_menu)
 
     copy_button = tk.Button(
         bubble,
         text="⧉ Kopyala",
-        command=lambda widget=body:
-            copy_text_to_clipboard(widget.get("1.0", "end-1c")),
+        command=lambda: copy_text_to_clipboard(
+            body.get("1.0", "end-1c")
+        ),
         bg=bubble["bg"],
         fg=MUTED,
         activebackground=bubble["bg"],
@@ -368,6 +388,8 @@ def create_message(role, content):
     )
 
     copy_button.pack(anchor="e", pady=(3, 0))
+
+    body.configure(state="disabled")
 
     return body
 
@@ -521,7 +543,6 @@ MAX_TEXT_CHARS = 60000
 
 
 def read_selected_file(path):
-    """Metin, PDF ve DOCX dosyalarından okunabilir içerik çıkarır."""
     extension = os.path.splitext(path)[1].lower()
     size = os.path.getsize(path)
 
@@ -550,6 +571,7 @@ def read_selected_file(path):
             xml_data = archive.read("word/document.xml")
 
         root_xml = ET.fromstring(xml_data)
+
         ns = {
             "w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         }
@@ -860,9 +882,24 @@ def stream_response(part, chat_id):
             ""
         )
 
-    stream_response.label.configure(state="normal")
-    stream_response.label.insert("end", part)
-    stream_response.label.configure(state="disabled")
+    body = stream_response.label
+
+    body.configure(state="normal")
+    body.insert("end", part)
+    body.update_idletasks()
+
+    counts = body.count(
+        "1.0",
+        "end-1c",
+        "-displaylines"
+    )
+
+    line_count = int(counts[0]) if counts else 1
+
+    body.configure(
+        height=max(1, line_count),
+        state="disabled"
+    )
 
     root.after(30, scroll_bottom)
 
@@ -1140,7 +1177,6 @@ scrollbar.pack(
     fill="y"
 )
 
-
 # ---------------- MESAJ YAZMA ALANI ----------------
 
 bottom = tk.Frame(
@@ -1292,7 +1328,6 @@ input_box.bind(
     "<Return>",
     send_message
 )
-
 
 # ---------------- BAŞLAT ----------------
 
