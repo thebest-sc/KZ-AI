@@ -1,27 +1,27 @@
-# KZ AI 2.0
+# KZ AI Lite
 
-A lightweight AI assistant that runs locally on your computer using Ollama.
+A lightweight AI assistant built with Python and Tkinter, powered by Qwen 2.5 3B through Ollama.
 
-KZ AI supports offline conversations with a local AI model. It also includes optional online search and file reading features.
+KZ AI Lite runs locally on your computer and supports offline conversations without requiring a paid AI API key or cloud service.
 
 ## Features
 
-- Local AI conversations with Ollama
-- Offline mode
-- Optional internet search
-- Chat history
-- Copy messages
-- File reading support
-- Simple dark-themed interface
+- Local AI conversations
+- Offline support
+- Powered by Qwen 2.5 3B
+- Uses Ollama
+- Lightweight Python and Tkinter interface
+- Simple dark-themed design
+- No API key required
 
 ## Requirements
 
-Before installing KZ AI, make sure you have:
+Before installing KZ AI Lite, make sure you have:
 
 - Windows 10 or Windows 11
 - Python 3.12
 - Ollama
-- A downloaded AI model
+- Qwen 2.5 3B model
 
 ## Installation
 
@@ -39,68 +39,69 @@ Download Ollama from its official website:
 
 https://ollama.com/download
 
-Install it and open Ollama.
+Install Ollama and make sure it is running.
 
 ### 3. Download the AI model
 
 Open PowerShell or Windows Terminal and run:
 
 ```powershell
-ollama pull qwen2.5:7b
+ollama pull qwen2.5:3b
 ```
 
-This downloads the model used by KZ AI.
+This downloads the model used by KZ AI Lite.
 
-The model requires several gigabytes of storage and memory. Make sure your computer has enough available resources.
+### 4. Download KZ AI Lite
 
-### 4. Download KZ AI
+Download or clone this repository from GitHub.
 
-Download or clone this repository:
+If you download it as a ZIP file, extract it to your Desktop.
 
-https://github.com/thebest-sc/KZ-AI
+Make sure the folder is named:
 
-Extract the files if you downloaded a ZIP archive.
+`KZ_AI-LITE`
 
 ### 5. Install the required Python package
 
-Open PowerShell in the KZ AI folder and run:
+Open PowerShell and navigate to the KZ AI Lite folder:
 
 ```powershell
-python -m pip install pypdf
+cd "$env:USERPROFILE\Desktop\KZ_AI-LITE"
 ```
 
-This package enables PDF reading.
-
-### 6. Run KZ AI
-
-In PowerShell, navigate to the folder containing the Python file.
-
-For example:
+Then install the required package:
 
 ```powershell
-cd "$env:USERPROFILE\Desktop\KZ_AI"
+python -m pip install requests
 ```
 
-Then run:
+### 6. Run KZ AI Lite
+
+Make sure you are still inside the KZ AI Lite folder in PowerShell.
+
+Run:
 
 ```powershell
-python "kz_ai 2.0.py"
+python kz_ai_lite.py
 ```
 
-Make sure Ollama is installed and the required model has been downloaded.
+KZ AI Lite should now start.
 
-## Offline and Online Mode
+## Offline Mode
 
-KZ AI uses a local model for conversations, so basic AI functionality does not require an API key.
+KZ AI Lite uses Ollama to run the AI model locally.
 
-Internet access is only needed for online search and downloading software or models.
+After downloading the model, basic conversations can work without an internet connection.
+
+No paid API key or cloud AI service is required.
 
 ## Important Notes
 
-- KZ AI is a personal and community project.
-- The project does not require a paid AI API key for local conversations.
-- Performance depends on your computer and the selected model.
-- This project is provided as source code. Review the code before running it.
+- Ollama must be installed and running.
+- The Qwen 2.5 3B model must be downloaded before using the app.
+- AI performance depends on your computer and the model.
+- This project is provided as Python source code.
+- Review the source code before running it.
 
 ## License
 
